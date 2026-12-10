@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: night-watch-api
+    runtime: python
+    # WARNING: Render 'free' sleeps after 15m idle (risks >8s /decide timeout and RAM state loss).
+    # Switch to 'starter' (always-on) or use Railway/Fly.io for uninterrupted 48h+ evaluation uptime.
+    plan: starter
+    region: singapore
+    branch: main
+    numInstances: 1
+    buildCommand: pip install --no-cache-dir -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: COMPILER_MODE
+        value: deterministic
