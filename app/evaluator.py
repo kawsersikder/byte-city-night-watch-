@@ -231,6 +231,8 @@ def evaluate_ruleset(
     reasons: list[str] = []
     seen_reasons: set[str] = set()
     for r in matched_rules_objs:
+        if r["then"]["decision"] != best_decision:
+            continue
         rc = r["then"]["reason"]
         if rc != "NONE" and rc not in seen_reasons:
             seen_reasons.add(rc)

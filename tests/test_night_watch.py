@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from app.compiler import compile_rule_deterministic, verify_compiled_rule
+from app.evaluator import evaluate_ruleset
 from app.features import ALL_KNOWN_KEYWORDS, MISSING, compute_builtin_fact
 from app.main import app
 
@@ -397,3 +398,72 @@ def test_night_0_replay_and_validation() -> None:
             assert r_mm.status_code == 409 and r_mm.json() == {"error": "PAYLOAD_MISMATCH"}
 
     asyncio.run(_run())
+
+
+def test_multi_rule_winning_decision_reason_codes() -> None:
+    event = {
+        "session_id": "S-PREC",
+        "seq": 2,
+        "type": "TRANSFER",
+        "ts": "2026-12-10T22:05:00+06:00",
+        "received_at": "2026-12-10T22:05:00+06:00",
+        "customer": {
+            "id": "C-1",
+            "segment": "GENERAL",
+            "age_band": "26-35",
+            "account_age_days": 100,
+            "last_active_days": 1,
+            "avg_monthly_out": 10000,
+            "home_geo": "Dhaka",
+        },
+        "account_id": "A-1",
+        "amount": 5000,
+        "rail": "NPSB",
+        "device_id": "D-1",
+        "geo": "Dhaka",
+        "counterparty": {"account_id": "X-1", "bank": "B", "name": "N", "first_seen": None},
+    }
+    cond = {"fact": "event.amount", "op": "gte", "value": 1000}
+
+    # Case 1: HOLD + DECLINE -> DECLINE wins; reason_codes keeps only DECLINE's reason
+    rs1 = {
+        "version": "V1",
+        "default": {"decision": "APPROVE", "reason": "NONE"},
+        "rules": [
+            {"id": "R-1", "priority": 10, "enabled": True, "when": cond, "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": False}, "stop": False},
+            {"id": "R-2", "priority": 20, "enabled": True, "when": cond, "then": {"decision": "DECLINE", "reason": "MULE_ACTIVITY", "freeze": False}, "stop": False},
+        ],
+    }
+    res1 = evaluate_ruleset(rs1, event, available_balance=10000, confirmed_fraud_payees=set(), history=[])
+    assert res1.decision == "DECLINE"
+    assert res1.matched_rules == ["R-1", "R-2"]
+    assert res1.reason_codes == ["MULE_ACTIVITY"]
+
+    # Case 2: HOLD (ACCOUNT_TAKEOVER) + DECLINE (NONE) -> DECLINE wins; reason_codes is ["NONE"]
+    rs2 = {
+        "version": "V2",
+        "default": {"decision": "APPROVE", "reason": "NONE"},
+        "rules": [
+            {"id": "R-1", "priority": 10, "enabled": True, "when": cond, "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": False}, "stop": False},
+            {"id": "R-2", "priority": 20, "enabled": True, "when": cond, "then": {"decision": "DECLINE", "reason": "NONE", "freeze": False}, "stop": False},
+        ],
+    }
+    res2 = evaluate_ruleset(rs2, event, available_balance=10000, confirmed_fraud_payees=set(), history=[])
+    assert res2.decision == "DECLINE"
+    assert res2.matched_rules == ["R-1", "R-2"]
+    assert res2.reason_codes == ["NONE"]
+
+    # Case 3: HOLD + two DECLINE rules -> reason_codes keeps both DECLINE reasons in rule order
+    rs3 = {
+        "version": "V3",
+        "default": {"decision": "APPROVE", "reason": "NONE"},
+        "rules": [
+            {"id": "R-1", "priority": 10, "enabled": True, "when": cond, "then": {"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": False}, "stop": False},
+            {"id": "R-2", "priority": 20, "enabled": True, "when": cond, "then": {"decision": "DECLINE", "reason": "MULE_ACTIVITY", "freeze": False}, "stop": False},
+            {"id": "R-3", "priority": 30, "enabled": True, "when": cond, "then": {"decision": "DECLINE", "reason": "CARD_TESTING", "freeze": False}, "stop": False},
+        ],
+    }
+    res3 = evaluate_ruleset(rs3, event, available_balance=10000, confirmed_fraud_payees=set(), history=[])
+    assert res3.decision == "DECLINE"
+    assert res3.matched_rules == ["R-1", "R-2", "R-3"]
+    assert res3.reason_codes == ["MULE_ACTIVITY", "CARD_TESTING"]
