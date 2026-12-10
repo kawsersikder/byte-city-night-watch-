@@ -34,12 +34,22 @@ curl http://127.0.0.1:8000/health
 # {"status":"ok"}
 ```
 
-Run automated regression tests locally (`pytest` is only needed for local dev/CI and is excluded from production `requirements.txt`):
+Run standalone regression tests locally (`pytest` is only needed for local dev/CI and is excluded from production `requirements.txt`):
 
 ```bash
 pip install pytest
-pytest -q
+python -m pytest -q tests/test_night_watch.py
 ```
+
+The HTTP integration suites require a running server and use isolated UUID session IDs (safe to run against local or deployed endpoints):
+
+```bash
+python tests/run_all.py --base-url http://127.0.0.1:8000
+```
+
+## Team Contributions
+
+Merged branches on `main`: `feat/core-engine` (compiler, evaluator, features, ledger, session engine, core tests), `feat/deploy-docs-updates` (Railway/Render configs, deployment guide, video script), and `feat/validator-tests` (HTTP Night 0, validation, concurrency/OOO, and bank-mechanics suites).
 
 Build and run with Docker:
 
