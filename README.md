@@ -58,9 +58,10 @@ docker run --rm -p 8000:8000 -e COMPILER_MODE=deterministic night-watch
 
 Per Rulebook §3.1 and §4.1:
 
-- **Production Inference:** Runs purely on deterministic Python parsing and rule evaluation (`COMPILER_MODE=deterministic`) with zero external LLM API calls or keys in production. Multi-provider LLM helpers in `app/compiler.py` remain dormant unless explicitly enabled.
+- **Production Inference:** Runs purely on deterministic Python parsing and rule evaluation (`COMPILER_MODE=deterministic`) with zero external LLM API calls or keys in production. Dormant optional LLM fallback helpers in `app/compiler.py` target OpenRouter (`google/gemma-4-26b-a4b-it:free`, `google/gemma-4-31b-it:free`) as well as OpenAI-compatible/Gemini endpoints when explicitly configured, and remain disabled unless an API key and non-deterministic mode are supplied.
 - **AI Coding & Auditing Assistants Used During Development:**
   - Google Antigravity (Gemini) — engine architecture, implementation, and iterative refinement.
   - Claude Code / Claude Opus — adversarial auditing, independent clean-room differential oracle, paraphrase fuzzing, validation fuzzing, and concurrency/lock verification.
+  - OpenCode — secondary code review, compiler audit, and regression research.
 - **Open-Source Libraries Credited:**
   - Python 3.12, FastAPI (`0.166.0`), Uvicorn (`0.56.0`), HTTPX (`0.28.1`), Pydantic (`2.12.4`), and Pytest (local testing).
