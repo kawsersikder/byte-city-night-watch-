@@ -1,9 +1,21 @@
 """FastAPI entrypoint for the Night Watch real-time fraud rule engine."""
 
+from __future__ import annotations
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-app = FastAPI(title="Night Watch", version="0.1.0")
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
+from app.session import SessionManager
+
+app = FastAPI(title="Night Watch", version="1.0.0")
+session_manager = SessionManager()
 
 
 @app.get("/health")
@@ -14,9 +26,7 @@ async def health() -> dict[str, str]:
 
 @app.post("/decide")
 async def decide(request: Request) -> JSONResponse:
-    """Placeholder event decision endpoint until core engine is wired."""
-    _ = request
-    return JSONResponse(
-        status_code=501,
-        content={"error": "NOT_IMPLEMENTED"},
-    )
+    """Process one Night Watch event synchronously and return the exact decision JSON."""
+    raw_bytes = await request.body()
+    status, body = await session_manager.handle_raw_request(raw_bytes)
+    return JSONResponse(status_code=status, content=body)
