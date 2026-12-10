@@ -104,7 +104,7 @@ _STOP_FALSE_RE = re.compile(
 )
 _FREEZE_TRUE_RE = re.compile(
     r"\bfreez\w*\s+(?:the|their)\s+account\b"
-    r"|\b(?:the|their)\s+account\s+(?:(?:should|must|will)\s+be\s+|is\s+|be\s+|being\s+)?frozen\b",
+    r"|\b(?:the|their)\s+account\s+(?:(?:should|must|will)\s+be\s+|is\s+|gets?\s+|be\s+|being\s+)?frozen\b",
     re.I,
 )
 _FREEZE_NEG_RE = re.compile(r"\b(?:don['’]?t|do\s+not|never)\s+freez\w*\b", re.I)
@@ -173,7 +173,7 @@ _TRAILING_STOP_SENT_RE = re.compile(
 
 _TRAILING_CASE_RE = re.compile(
     r"(?:,\s*and\s+in\s+that\s+case\b.*$|"
-    r"(?:,\s*with|\s+and|,?\s*and)?\s+(?:the|their)\s+account\s+(?:(?:should|must|will)\s+be\s+|is\s+|be\s+|being\s+)?frozen\b.*$|"
+    r"(?:,\s*with|\s+and|,?\s*and)?\s+(?:the|their)\s+account\s+(?:(?:should|must|will)\s+be\s+|is\s+|gets?\s+|be\s+|being\s+)?frozen\b.*$|"
     r",\s*and\s+freez\w*\s+(?:the|their)\s+account.*$)",
     re.I,
 )
@@ -201,18 +201,27 @@ def _strip_outcome_clause(text: str) -> str:
     dec_m = _DECISION_PHRASE_RE.search(s)
     if dec_m is not None:
         prefix = s[:dec_m.start()].strip()
-        # Outcome-first (either nothing or a tiny intro like "It should be" / "It must be" before outcome)
-        if not prefix or re.fullmatch(r"(?:then\s+)?(?:it\s+(?:should|must|will|is\s+to)\s+be)", prefix, re.I):
+        # Outcome-first (either nothing or a tiny intro like "It should be" / "The transfer is" before outcome)
+        if not prefix or re.fullmatch(
+            r"(?:then\s+)?(?:(?:it|the\s+transfer|the\s+payment|this\s+event)\s+(?:(?:should|must|will|is\s+to)\s+be|is|gets))",
+            prefix,
+            re.I,
+        ):
             after_dec = s[dec_m.start():]
             m_cond = _LEADING_OUTCOME_SPLIT_RE.search(after_dec)
             if m_cond:
                 s = m_cond.group("rest").strip()
                 s = _TRAILING_CASE_RE.sub("", s).strip()
         else:
-            # Condition-first: cut at start of outcome phrase (including optional "then" / "it should/must be")
+            # Condition-first: cut at start of outcome phrase (including optional "then" / "it should/must be" / "the transfer is")
             cut = dec_m.start()
             pre = s[:cut]
-            pre = re.sub(r"(?:\s*[,;:.]\s*|\s+)(?:then\s+)?(?:it\s+(?:should|must|will|is\s+to)\s+be\s+)?$", "", pre, flags=re.I)
+            pre = re.sub(
+                r"(?:\s*[,;:.]\s*|\s+)(?:then\s+)?(?:(?:it|the\s+transfer|the\s+payment|this\s+event)\s+(?:(?:should|must|will|is\s+to)\s+be|is|gets)\s+)?$",
+                "",
+                pre,
+                flags=re.I,
+            )
             s = pre.strip()
 
     # Strip leading "If / When / Whenever / Provided that" and trailing punctuation
@@ -236,7 +245,7 @@ _ALLOWED_OPS = frozenset({"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in",
 _BARE_INT_RE = re.compile(r"(?<![A-Za-z0-9_])(-?\d+)(?![A-Za-z0-9_])")
 _AGE_BAND_RE = re.compile(r"\b(?:18-25|26-35|36-45|46-59|60\+|aged\s+60\s+or\s+more|age\s+band\s+is\s+60\s+or\s+more)\b", re.I)
 _WINDOW_PHRASE_RE = re.compile(
-    r"\b(?:in|during|over|within)\s+(?:the\s+)?(\d+)\s+minutes?\b|\blast\s+(\d+)\s+minutes?\b|\b(\d+)\s+minutes?\s+(?:ago|before)\b",
+    r"\b(?:in|during|over|within)\s+(?:the\s+)?(?:preceding\s+|previous\s+|past\s+|last\s+)?(\d+)\s+minutes?\b|\blast\s+(\d+)\s+minutes?\b|\b(\d+)\s+minutes?\s+(?:ago|before)\b",
     re.I,
 )
 _FILTER_THRESHOLD_RE = re.compile(
@@ -408,8 +417,8 @@ def verify_compiled_rule(text: str, compiled: dict[str, Any]) -> tuple[list[str]
 
     has_pos_inc = bool(
         re.search(
-            r"including\s+(?:this|the\s+current)|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+included|"
-            r"\b(?:this|the\s+current)\s+(?:event|payment|transfer|card\s+payment|mfs\s+cash-out)\s+(?:included|(?:also\s+)?count(?:s|ing)|(?:and|or)\s+(?:the\s+|the\s+account['’]?s\s+)?earlier\b)|"
+            r"including\s+(?:this|the\s+current)|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+(?:included|counted(?:\s+(?:as\s+well|too))?)|"
+            r"\b(?:this|the\s+current)\s+(?:event|payment|transfer|card\s+payment|mfs\s+cash-out)\s+(?:included|(?:also\s+)?(?:counted(?:\s+(?:as\s+well|too))?|count(?:s|ing))|(?:and|or)\s+(?:the\s+|the\s+account['’]?s\s+)?earlier\b)|"
             r"counting\s+(?:this|the\s+current)\s+(?:event|payment|transfer|one)(?:\s+if\s+it\b)?|"
             r"(?:where\s+the\s+|with\s+the\s+)?current\s+event\s+(?:also\s+)?count(?:s|ing)|"
             r"counting\s+this\s+transfer\s+too",
@@ -417,7 +426,10 @@ def verify_compiled_rule(text: str, compiled: dict[str, Any]) -> tuple[list[str]
         )
     )
     has_neg_inc = bool(
-        re.search(r"\bnot\s+including\b|\bnot\s+counting\b|\bexcluding\b|\bdoes\s+not\s+count\b|\bnot\s+count\b", cond_low)
+        re.search(
+            r"\bnot\s+including\b|\bnot\s+counting\b|\bwithout\s+counting\b|\bnot\s+counted\b|\bexcluding\b|\bdoes\s+not\s+count\b|\bnot\s+count\b",
+            cond_low,
+        )
     )
     if has_pos_inc and not has_neg_inc:
         if any(f in stats["facts"] for f in ("f.out_sum_30m", "f.payers_60m", "f.card_max_30m")):
@@ -544,12 +556,20 @@ def _parse_value_list(raw: str, quotes: list[str], *, expect_fact: str = "") -> 
 
 def _extract_feature_from_phrase(low: str) -> str | None:
     """Match natural-English feature phrasing to exact Keyword Table f.* or unknown.*."""
-    has_window = bool(
+    has_explicit_win = bool(
         re.search(
-            r"\b(?:in|during|over|within)\s+(?:the\s+)?\d+\s+minutes?\b|\blast\s+\d+\s+minutes?\b|\b\d+\s+minutes?\s+before\b",
+            r"\b(?:in|during|over|within)\s+(?:the\s+)?(?:preceding\s+|previous\s+|past\s+|last\s+)?\d+\s+minutes?\b|\blast\s+\d+\s+minutes?\b",
             low,
         )
     )
+    is_before_cmp = bool(
+        re.search(
+            r"(?:(?:more|less)\s+than|at\s+least|no\s+more\s+than)\s+-?\d+\s+minutes?\s+(?:ago|before\s+this\b)|"
+            r"-?\d+\s+minutes?\s+(?:ago|before\s+this\s+\w+)\s+or\s+(?:more|less)\b",
+            low,
+        )
+    )
+    has_window = has_explicit_win or (not is_before_cmp and bool(re.search(r"\b\d+\s+minutes?\s+before\b", low)))
 
     # 1. Minutes-since / latest-event patterns (when NOT a windowed count/sum/max)
     if not has_window:
@@ -563,7 +583,7 @@ def _extract_feature_from_phrase(low: str) -> str | None:
             if has_recency_cue and ("new device" in low or "moved to" in low):
                 return resolve_feature_spec("last", ["DEVICE_CHANGE"], "customer.id", 0, False, "new_device_id", "new_device", value_field="new_device_id")
             return None
-        if ("changed device" in low or "change device" in low) and has_time_cue:
+        if ("changed device" in low or "change device" in low or ("moved" in low and "new device" in low)) and has_time_cue:
             return resolve_feature_spec("mins_since", ["DEVICE_CHANGE"], "customer.id", 0, False, "none", "mins_since_device_change")
         if ("new device" in low or "moved to" in low) and has_recency_cue and "device" in low:
             return resolve_feature_spec("last", ["DEVICE_CHANGE"], "customer.id", 0, False, "new_device_id", "new_device", value_field="new_device_id")
@@ -591,7 +611,7 @@ def _extract_feature_from_phrase(low: str) -> str | None:
 
     # 2. Windowed features: extract window in minutes
     m_win = re.search(
-        r"\b(?:in|during|over|within)\s+(?:the\s+)?(\d+)\s+minutes?\b|\blast\s+(\d+)\s+minutes?\b|\b(\d+)\s+minutes?\s+before\b",
+        r"\b(?:in|during|over|within)\s+(?:the\s+)?(?:preceding\s+|previous\s+|past\s+|last\s+)?(\d+)\s+minutes?\b|\blast\s+(\d+)\s+minutes?\b|\b(\d+)\s+minutes?\s+before\b",
         low,
     )
     if not m_win:
@@ -601,18 +621,18 @@ def _extract_feature_from_phrase(low: str) -> str | None:
     # Include-current detection (negation ALWAYS wins)
     inc = bool(
         re.search(
-            r"including\s+(?:this|the\s+current)|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+included|"
-            r"\b(?:this|the\s+current)\s+(?:event|payment|transfer|card\s+payment|mfs\s+cash-out)\s+(?:included|(?:also\s+)?count(?:s|ing)|(?:and|or)\s+(?:the\s+|the\s+account['’]?s\s+)?earlier\b)|"
+            r"including\s+(?:this|the\s+current)|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+(?:included|counted(?:\s+(?:as\s+well|too))?)|"
+            r"\b(?:this|the\s+current)\s+(?:event|payment|transfer|card\s+payment|mfs\s+cash-out)\s+(?:included|(?:also\s+)?(?:counted(?:\s+(?:as\s+well|too))?|count(?:s|ing))|(?:and|or)\s+(?:the\s+|the\s+account['’]?s\s+)?earlier\b)|"
             r"counting\s+(?:this|the\s+current)\s+(?:event|payment|transfer|one)(?:\s+if\s+it\b)?|"
             r"(?:where\s+the\s+|with\s+the\s+)?current\s+event\s+(?:also\s+)?count(?:s|ing)|"
-            r"\balso\s+count(?:s|ing)\b|\btoo\b|\bas\s+well\b",
+            r"\balso\s+(?:counted|count(?:s|ing))\b|\btoo\b|\bas\s+well\b",
             low,
         )
     )
-    if re.search(r"\bnot\s+including\b|\bnot\s+counting\b|\bexcluding\b|\bdoes\s+not\s+count\b|\bnot\s+count\b", low):
+    if re.search(r"\bnot\s+including\b|\bnot\s+counting\b|\bwithout\s+counting\b|\bnot\s+counted\b|\bexcluding\b|\bdoes\s+not\s+count\b|\bnot\s+count\b", low):
         inc = False
 
-    is_sum = bool(re.search(r"\btotal\b|\bsum\b|\badd\s+up\b", low))
+    is_sum = bool(re.search(r"\btotals?\b|\btotalled\b|\bsum\b|\badds?\s+up\b|\bcomes?\s+to\b", low))
     is_max = bool(re.search(r"\blargest\b|\bbiggest\b|\bmax\b|\bmaximum\b", low))
 
     # 2.0 Outgoing 4-type sum or count (check BEFORE individual payment types!)
@@ -718,7 +738,7 @@ def _extract_direct_fact(low: str) -> str:
     # Event fields
     if "risk score" in low:
         return "unknown.risk_score"
-    if "event type" in low or "type of event" in low:
+    if "event type" in low or "type of event" in low or re.fullmatch(r"(?:the|this)\s+event", low.strip()):
         return "event.type"
     if "transfer rail" in low or re.search(r"\brail\b", low):
         return "event.rail"
@@ -747,9 +767,9 @@ def _extract_direct_fact(low: str) -> str:
         return "event.source"
     if "reset method" in low or "method of this password reset" in low or "password was reset" in low:
         return "event.method"
-    if "old device" in low or "device before the change" in low:
+    if "old device" in low or "device before the change" in low or "moved away from" in low:
         return "event.old_device_id"
-    if "new device" in low or "device after the change" in low:
+    if "new device" in low or "device after the change" in low or ("moved" in low and "device" in low):
         return "event.new_device_id"
     if "device id" in low or "device identifier" in low or "device used" in low:
         return "event.device_id"
@@ -807,16 +827,16 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
     low = s.lower()
 
     # Shorthand predicates from §1.7 (strictly full-clause matches so explicit comparisons like 'whether ... is false' never get hijacked)
-    if re.fullmatch(r"it(?:['’]s|\s+is)\s+a\s+transfer\s+to\s+a\s+payee\s+(?:(?:this|the)\s+customer|they)\s+(?:has|have|had)\s+never\s+paid\s+before", low):
+    if re.fullmatch(r"(?:it|this)(?:['’]s|\s+is)\s+a\s+transfer\s+to\s+a\s+payee\s+(?:(?:this|the)\s+customer|they)\s+(?:has|have|had)\s+never\s+paid\s+before", low):
         return {"fact": "counterparty.is_new", "op": "eq", "value": True}
     if re.fullmatch(
         r"(?:the\s+)?(?:payee|counterparty)\s+is\s+(?:new|(?:someone|a\s+payee|a\s+person|an\s+account)\s+(?:(?:this|the)\s+customer|they)\s+(?:has|have|had)\s+never\s+paid\s+before)",
         low,
     ):
         return {"fact": "counterparty.is_new", "op": "eq", "value": True}
-    if re.fullmatch(r"(?:the\s+)?login\s+(?:was\s+successful|succeeded|worked)", low):
+    if re.fullmatch(r"(?:the\s+)?login(?:\s+attempt)?\s+(?:was\s+successful|succeeded|worked)", low):
         return {"fact": "event.success", "op": "eq", "value": True}
-    if re.fullmatch(r"(?:the\s+)?login\s+(?:failed|was\s+unsuccessful|did\s+not\s+(?:work|succeed))", low):
+    if re.fullmatch(r"(?:the\s+)?login(?:\s+attempt)?\s+(?:failed|was\s+unsuccessful|did\s+not\s+(?:work|succeed))", low):
         return {"fact": "event.success", "op": "eq", "value": False}
     if re.fullmatch(r"(?:the\s+)?card\s+was\s+used\s+online", low):
         return {"fact": "event.entry_mode", "op": "eq", "value": "ONLINE"}
@@ -830,6 +850,9 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
     m_age_short = re.fullmatch(r"(?:(?:the\s+)?customer\s+(?:is\s+aged|['’]?s\s+age\s+band\s+is)|aged)\s+(18-25|26-35|36-45|46-59|60\+)", low)
     if m_age_short:
         return {"fact": "event.customer.age_band", "op": "eq", "value": m_age_short.group(1)}
+    m_age_band_in = re.fullmatch(r"(?:the\s+)?customer\s+is\s+in\s+the\s+(18-25|26-35|36-45|46-59|60\+)\s+age\s+band", low)
+    if m_age_band_in:
+        return {"fact": "event.customer.age_band", "op": "eq", "value": m_age_band_in.group(1)}
     m_rail_short = re.fullmatch(r".*\bsent\s+by\s+(npsb|beftn|rtgs|internal)\b", low)
     if m_rail_short:
         return {"fact": "event.rail", "op": "eq", "value": m_rail_short.group(1).upper()}
@@ -842,10 +865,28 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
         return {"fact": "counterparty.confirmed_fraud", "op": "eq", "value": True}
     if re.fullmatch(
         r"(?:(?:the\s+)?(?:place(?:\s+where\s+(?:it|this\s+event)\s+was\s+made|\s+of\s+this\s+event)|geo|event['’]?s?\s+(?:city|district|geo|location))\s+(?:matches|is(?:\s+(?:the\s+same\s+as|exactly|in))?)\s+(?:the\s+)?customer['’]?s\s+(?:home|usual)\s+(?:city|district|location|geo)(?:\s+or\s+district)?|"
-        r"(?:this\s+)?(?:event|transaction|payment)\s+was\s+made\s+in\s+(?:the\s+)?customer['’]?s\s+(?:home|usual)\s+(?:city|district)(?:\s+or\s+district)?)",
+        r"(?:this\s+|the\s+)?(?:event|transaction|payment)\s+was\s+made\s+in\s+(?:the\s+)?customer['’]?s\s+(?:home|usual)\s+(?:city|district)(?:\s+or\s+district)?)",
         low,
     ):
         return {"fact": "txn.geo_is_home", "op": "eq", "value": True}
+    if re.fullmatch(
+        r"(?:this\s+|the\s+)?(?:event|transaction|payment)\s+was\s+not\s+made\s+in\s+(?:the\s+)?customer['’]?s\s+(?:home|usual)\s+(?:city|district)(?:\s+or\s+district)?",
+        low,
+    ):
+        return {"fact": "txn.geo_is_home", "op": "eq", "value": False}
+
+    m_sal = re.fullmatch(r"(?:the\s+)?salary\s+was\s+paid\s+by\s+(__q\d+__)", low)
+    if m_sal:
+        return {"fact": "event.source", "op": "eq", "value": _parse_value_token(m_sal.group(1).upper(), quotes, expect_fact="event.source")}
+    m_remit = re.fullmatch(r"(?:the\s+)?(?:incoming\s+)?remittance\s+came\s+from\s+(__q\d+__)", low)
+    if m_remit:
+        return {"fact": "event.source_country", "op": "eq", "value": _parse_value_token(m_remit.group(1).upper(), quotes, expect_fact="event.source_country")}
+    m_reset_via = re.fullmatch(r"(?:the\s+)?password\s+was\s+reset\s+(?:through|via|using|by)\s+(__q\d+__)", low)
+    if m_reset_via:
+        return {"fact": "event.method", "op": "eq", "value": _parse_value_token(m_reset_via.group(1).upper(), quotes, expect_fact="event.method")}
+    m_verdict_seq = re.fullmatch(r"(?:the\s+)?verdict\s+is\s+(?:for|about)\s+(?:the\s+)?earlier\s+event\s+(?:with\s+)?seq\s+(-?\d+)", low)
+    if m_verdict_seq:
+        return {"fact": "event.ref_seq", "op": "eq", "value": int(m_verdict_seq.group(1))}
 
     m_pct_cmp = re.match(
         r"^(?:the\s+)?amount\s+is\s+(?P<rhs>(?:at\s+least|no\s+more\s+than|more\s+than|less\s+than)\s+-?\d+\s+percent|-?\d+\s+percent\s+or\s+(?:more|less))\s+of\s+(?:the\s+)?customer['’]?s\s+average\s+monthly\s+outgoing(?:\s+amount)?$",
@@ -858,10 +899,10 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
         op = "gte" if ("or more" in rhs or "at least" in rhs) else ("lte" if ("or less" in rhs or "no more than" in rhs) else ("gt" if "more than" in rhs else "lt"))
         return {"fact": "txn.amount_pct_of_monthly_avg", "op": op, "value": num}
 
-    # "... <N> minutes/days ago [or less/more]" (handles "was swapped 60 minutes ago or less",
-    # "last reset their password 30 minutes ago or less", "first paid 2 days ago or less")
+    # "... <N> minutes/days ago|before this ... [or less/more]"
     m_ago_cmp = re.search(
-        r"(?P<op_phrase>(?:-?\d+)\s+(?:minutes?|days?)\s+ago\s+(?:or\s+less|or\s+more)|(?:more\s+than|less\s+than|at\s+least|no\s+more\s+than)\s+-?\d+\s+(?:minutes?|days?)\s+ago)\s*$",
+        r"(?P<op_phrase>(?:-?\d+)\s+(?:minutes?|days?)\s+(?:ago|before\s+this\s+(?:event|one|payment|transfer|cash-out))\s+(?:or\s+less|or\s+more)|"
+        r"(?:more\s+than|less\s+than|at\s+least|no\s+more\s+than)\s+-?\d+\s+(?:minutes?|days?)\s+(?:ago|before\s+this\s+(?:event|one|payment|transfer|cash-out)))\s*$",
         s,
         re.I,
     )
@@ -882,12 +923,40 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
             fact = _extract_feature_from_phrase(low) or _extract_direct_fact(low)
         return {"fact": fact, "op": op, "value": num}
 
-    # Embedded threshold in windowed clauses (count / sum "add up to"):
-    # e.g. "3 or more different customers used this device ... in the 60 minutes",
-    # "customer has failed to log in 2 or more times in the 45 minutes",
-    # "outgoing payments (...) add up to 50000 Taka or more"
+    m_since = re.match(
+        r"^it\s+has\s+been\s+(?P<op_num>(?:at\s+least|no\s+more\s+than|more\s+than|less\s+than)\s+-?\d+\s+minutes?|-?\d+\s+minutes?\s+or\s+(?:more|less))\s+since\s+(?P<subj>.+)$",
+        s,
+        re.I,
+    )
+    if m_since:
+        op_num = m_since.group("op_num").lower()
+        num = int(re.search(r"-?\d+", op_num).group(0))
+        if "or less" in op_num or "no more than" in op_num:
+            op = "lte"
+        elif "or more" in op_num or "at least" in op_num:
+            op = "gte"
+        elif "more than" in op_num:
+            op = "gt"
+        else:
+            op = "lt"
+        subj_low = m_since.group("subj").strip().lower()
+        fact = _extract_feature_from_phrase(subj_low + " minutes ago") or _extract_direct_fact(subj_low)
+        return {"fact": fact, "op": op, "value": num}
+
+    m_inactive = re.match(
+        r"^(?:the\s+)?customer\s+(?:has|had)\s+not\s+been\s+active\s+for\s+(?P<rhs>(?:at\s+least|no\s+more\s+than|more\s+than|less\s+than)\s+-?\d+\s+days?|-?\d+\s+days?\s+or\s+(?:more|less))(?:\s+before\s+tonight)?$",
+        s,
+        re.I,
+    )
+    if m_inactive:
+        rhs = m_inactive.group("rhs").lower()
+        num = int(re.search(r"-?\d+", rhs).group(0))
+        op = "gte" if ("or more" in rhs or "at least" in rhs) else ("lte" if ("or less" in rhs or "no more than" in rhs) else ("gt" if "more than" in rhs else "lt"))
+        return {"fact": "event.customer.last_active_days", "op": op, "value": num}
+
+    # Embedded threshold in windowed clauses (count / sum "add up to" / "total" / "come to"):
     m_sum_addup = re.search(
-        r"\badd\s+up\s+to\s+(?P<rhs>(?:at\s+least|no\s+more\s+than|more\s+than|less\s+than)\s+-?\d+(?:\s+taka)?|-?\d+(?:\s+taka)?\s+or\s+(?:more|less))\s*$",
+        r"\b(?:adds?\s+up\s+to|totals?|totalled|comes?\s+to)\s+(?P<rhs>(?:at\s+least|no\s+more\s+than|more\s+than|less\s+than)\s+-?\d+(?:\s+taka)?|-?\d+(?:\s+taka)?\s+or\s+(?:more|less))(?:\s*,\s*(?:not\s+counting|without\s+counting|not\s+including|excluding|counting|including|with)\b[^,]*)?\s*$",
         s,
         re.I,
     )
@@ -900,7 +969,7 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
 
     m_embedded = re.search(
         r"(?P<op_num>(?:more\s+than|less\s+than|at\s+least|no\s+more\s+than)\s+\d+|\d+\s+or\s+more|\d+\s+or\s+less)\s+"
-        r"(?:times?\b|different\b|earlier\b|outgoing\b|transfers?\b|bill\b|cash-outs?\b|logins?\b|sim\s+swaps?\b|unsuccessful\b|failed\b|card\b|mfs\b)",
+        r"(?:times?\b|different\b|distinct\b|earlier\b|outgoing\b|transfers?\b|bill\b|cash-outs?\b|logins?\b|sim\s+swaps?\b|unsuccessful\b|failed\b|card\b|mfs\b)",
         s,
         re.I,
     )
@@ -1031,7 +1100,7 @@ _PROTECT_PATTERNS = (
     r"\bis\s+(?:one|none)\s+of\s+an\s+empty\s+list\s+of\s+values(?:\s*,\s*which\s+is\s+(?:never|always)\s+true)?",
     r"\bcontains\s+any\s+of\s+these(?:\s*,\s*ignoring\s+case)?\s*:\s*__Q\d+__(?:\s*,\s*__Q\d+__)*(?:\s*,?\s*(?:and|or)\s+__Q\d+__)?",
     rf"\bis\s+(?:one|none)\s+of\s+(?:these\s*:\s*)?{_VALUE_ITEM_PAT}(?:\s*,\s*{_VALUE_ITEM_PAT})*(?:\s*,?\s*(?:and|or)\s+{_VALUE_ITEM_PAT}(?!\s+(?:is|was|are|were|has|have|had|contains|equals)\b))?",
-    r",\s*(?:not\s+counting|not\s+including|excluding|including|with\s+this\s+event\s+not\s+counting|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+included|(?:(?:where|with)\s+)?(?:the\s+current|this)\s+(?:event|payment|transfer|one)\s+(?:does\s+not\s+count|not\s+counting|not\s+included|excluded|included|(?:also\s+)?count(?:s|ing))|counting\s+(?:this|the\s+current)\s+(?:event|payment|transfer|one))[^,]*(?:,(?=\s*(?:is|was|are|were|equals?|contains|in\s+the\s+\d+|during\s+the\s+\d+|over\s+the\s+\d+|within\s+the\s+\d+)\b))?",
+    r",\s*(?:not\s+counting|without\s+counting|not\s+including|excluding|including|with\s+this\s+event\s+not\s+counting|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+(?:included|counted(?:\s+(?:as\s+well|too))?)|(?:(?:where|with)\s+)?(?:the\s+current|this)\s+(?:event|payment|transfer|one)\s+(?:does\s+not\s+count|not\s+counting|not\s+included|excluded|included|(?:not\s+)?counted(?:\s+(?:as\s+well|too))?|(?:also\s+)?count(?:s|ing))|counting\s+(?:this|the\s+current)\s+(?:event|payment|transfer|one))[^,]*(?:,(?=\s*(?:is|was|are|were|equals?|contains|total\w*|adds?\s+up|comes?\s+to|(?:in|during|over|within)\s+the\s+(?:preceding\s+|previous\s+|past\s+|last\s+)?\d+)\b))?",
 )
 _PROTECT_RE = re.compile("|".join(_PROTECT_PATTERNS), re.I)
 
