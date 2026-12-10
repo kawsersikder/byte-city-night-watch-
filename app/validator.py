@@ -1,4 +1,8 @@
-"""Request validation contract for Night Watch events (owned by feat/validator-tests)."""
+"""Request validation types and JSON parser helpers for Night Watch events.
+
+Live request validation is executed directly inside ``app/session.py`` via
+``_strict_parse_raw_json`` and ``_fallback_validate_event``.
+"""
 
 import json
 
@@ -24,5 +28,5 @@ def validate_raw_json(raw_bytes: bytes) -> dict:
 
 
 def validate_event(payload: dict, known_sessions: dict[str, set[str]]) -> None:
-    """Validate an event payload against Problem Statement §7 & §8.4."""
-    raise NotImplementedError("Implemented on feat/validator-tests")
+    """Stub placeholder; live event validation runs directly in ``app/session.py``."""
+    raise NotImplementedError("Live event validation runs in app/session.py (_fallback_validate_event)")
