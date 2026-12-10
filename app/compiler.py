@@ -80,7 +80,7 @@ _REASON_MAP: list[tuple[re.Pattern[str], str]] = [
 ]
 
 _DECISION_PHRASE_RE = re.compile(
-    r"\b(?P<dec>approv\w*|hold|held|declin\w*)\s+"
+    r"\b(?P<dec>approv\w*|holding|hold|held|declin\w*)\s+"
     r"(?:(?:it|the\s+transfer|the\s+transaction|this\s+event|this\s+payment)\s+)?"
     r"(?:for\s+the\s+analysts\s*)?"
     r"(?:,\s*)?"
@@ -90,7 +90,7 @@ _DECISION_PHRASE_RE = re.compile(
 )
 
 _FALLBACK_DECISION_RE = re.compile(
-    r"(?<!all of these )(?<!both of these )(?<!things )\b(?P<dec>approv\w*|declin\w*|held|hold)\b(?!\s*:)",
+    r"(?<!all of these )(?<!both of these )(?<!things )\b(?P<dec>approv\w*|declin\w*|holding|held|hold)\b(?!\s*:)",
     re.I,
 )
 
@@ -809,7 +809,10 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
     # Shorthand predicates from §1.7 (strictly full-clause matches so explicit comparisons like 'whether ... is false' never get hijacked)
     if re.fullmatch(r"it(?:['’]s|\s+is)\s+a\s+transfer\s+to\s+a\s+payee\s+(?:(?:this|the)\s+customer|they)\s+(?:has|have|had)\s+never\s+paid\s+before", low):
         return {"fact": "counterparty.is_new", "op": "eq", "value": True}
-    if re.fullmatch(r"(?:the\s+)?(?:payee|counterparty)\s+is\s+new", low):
+    if re.fullmatch(
+        r"(?:the\s+)?(?:payee|counterparty)\s+is\s+(?:new|(?:someone|a\s+payee|a\s+person|an\s+account)\s+(?:(?:this|the)\s+customer|they)\s+(?:has|have|had)\s+never\s+paid\s+before)",
+        low,
+    ):
         return {"fact": "counterparty.is_new", "op": "eq", "value": True}
     if re.fullmatch(r"(?:the\s+)?login\s+(?:was\s+successful|succeeded|worked)", low):
         return {"fact": "event.success", "op": "eq", "value": True}
@@ -897,7 +900,7 @@ def _parse_leaf_deterministic(clause: str, quotes: list[str]) -> dict[str, Any]:
 
     m_embedded = re.search(
         r"(?P<op_num>(?:more\s+than|less\s+than|at\s+least|no\s+more\s+than)\s+\d+|\d+\s+or\s+more|\d+\s+or\s+less)\s+"
-        r"(?:times?\b|different\b|earlier\b|outgoing\b|transfers?\b|sim\s+swaps?\b|unsuccessful\b|failed\b|card\b|mfs\b)",
+        r"(?:times?\b|different\b|earlier\b|outgoing\b|transfers?\b|bill\b|cash-outs?\b|logins?\b|sim\s+swaps?\b|unsuccessful\b|failed\b|card\b|mfs\b)",
         s,
         re.I,
     )
@@ -1028,7 +1031,7 @@ _PROTECT_PATTERNS = (
     r"\bis\s+(?:one|none)\s+of\s+an\s+empty\s+list\s+of\s+values(?:\s*,\s*which\s+is\s+(?:never|always)\s+true)?",
     r"\bcontains\s+any\s+of\s+these(?:\s*,\s*ignoring\s+case)?\s*:\s*__Q\d+__(?:\s*,\s*__Q\d+__)*(?:\s*,?\s*(?:and|or)\s+__Q\d+__)?",
     rf"\bis\s+(?:one|none)\s+of\s+(?:these\s*:\s*)?{_VALUE_ITEM_PAT}(?:\s*,\s*{_VALUE_ITEM_PAT})*(?:\s*,?\s*(?:and|or)\s+{_VALUE_ITEM_PAT}(?!\s+(?:is|was|are|were|has|have|had|contains|equals)\b))?",
-    r",\s*(?:not\s+counting|not\s+including|excluding|including|with\s+this\s+event\s+not\s+counting|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+included|\b(?:this|the\s+current)\s+(?:event|payment|transfer)\s+(?:included|(?:also\s+)?count(?:s|ing))|counting\s+(?:this|the\s+current)\s+(?:event|payment|transfer|one)|(?:where\s+the\s+|with\s+the\s+)?current\s+event\b)[^,]*(?:,(?=\s*(?:is|was|are|were|equals?|contains|in\s+the\s+\d+|during\s+the\s+\d+|over\s+the\s+\d+|within\s+the\s+\d+)\b))?",
+    r",\s*(?:not\s+counting|not\s+including|excluding|including|with\s+this\s+event\s+not\s+counting|with\s+(?:this|the\s+current)\s+(?:event|payment|transfer)\s+included|(?:(?:where|with)\s+)?(?:the\s+current|this)\s+(?:event|payment|transfer|one)\s+(?:does\s+not\s+count|not\s+counting|not\s+included|excluded|included|(?:also\s+)?count(?:s|ing))|counting\s+(?:this|the\s+current)\s+(?:event|payment|transfer|one))[^,]*(?:,(?=\s*(?:is|was|are|were|equals?|contains|in\s+the\s+\d+|during\s+the\s+\d+|over\s+the\s+\d+|within\s+the\s+\d+)\b))?",
 )
 _PROTECT_RE = re.compile("|".join(_PROTECT_PATTERNS), re.I)
 
